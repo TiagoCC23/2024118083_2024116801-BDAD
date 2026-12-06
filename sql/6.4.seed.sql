@@ -1,4 +1,4 @@
---psql -U postgres -d hotel_db -f seed.sql
+--psql -U postgres -d hotel_db -f sql/seed.sql
 \encoding UTF8
 
 -- ============================================================================
