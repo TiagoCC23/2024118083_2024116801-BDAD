@@ -1,4 +1,4 @@
---psql -U postgres -d hotel_db -f sql/queries.sql
+--psql -U postgres -d hotel_db -f sql/6.5.queries.sql
 
 --------------------------------------------------------------------------------------------------
 -- Q01: Quais são os quartos disponíveis (não reservados) para um determinado intervalo de datas?

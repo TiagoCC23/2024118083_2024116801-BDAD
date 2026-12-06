@@ -1,4 +1,4 @@
--- psql -U postgres -d hotel_db -f sql/test_access_control.sql
+-- psql -U postgres -d hotel_db -f sql/7.2.test_access_control.sql
 \encoding UTF8
 
 -- ----------------------------------------------------------------------------

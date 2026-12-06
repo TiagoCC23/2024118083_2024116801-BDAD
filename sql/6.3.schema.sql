@@ -1,4 +1,4 @@
--- psql -U postgres -d postgres -f sql/schema.sql
+-- psql -U postgres -d postgres -f sql/6.3.schema.sql
 
 ----------------------------------------------------------------------------
 --    Limpeza para garantir recriação previsível da base de dados
