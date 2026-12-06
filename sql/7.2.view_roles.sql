@@ -1,4 +1,4 @@
---psql -U postgres -d hotel_db -f sql/views_roles.sql
+--psql -U postgres -d hotel_db -f sql/7.2.view_roles.sql
 \encoding UTF8
 
 ----------------------------------------------------------------------------

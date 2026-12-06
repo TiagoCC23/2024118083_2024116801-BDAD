@@ -1,4 +1,5 @@
--- psql -U postgres -d postgres -f triggers.sql
+-- psql -U postgres -d postgres -f sql/7.3.triggers.sql
+\c hotel_db
 \encoding UTF8
 
 CREATE OR REPLACE FUNCTION validarReserva_Function()

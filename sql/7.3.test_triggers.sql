@@ -1,4 +1,5 @@
--- psql -U postgres -d postgres -f test-triggers.sql
+-- psql -U postgres -d postgres -f sql/7.3.test_triggers.sql
+\c hotel_db
 \encoding UTF8
 
 -- =========================================================================
