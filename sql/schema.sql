@@ -1,6 +1,5 @@
--- psql -U postgres -d postgres -f schema.sql
+-- psql -U postgres -d postgres -f sql/schema.sql
 
-\encoding UTF8
 ----------------------------------------------------------------------------
 --    Limpeza para garantir recriação previsível da base de dados
 ----------------------------------------------------------------------------
