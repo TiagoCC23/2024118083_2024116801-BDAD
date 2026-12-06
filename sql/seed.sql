@@ -219,6 +219,12 @@ BEGIN
     v_num_hotels  := array_length(v_hotel_ids, 1);
     v_num_clients := array_length(v_client_ids, 1);
 
+    CREATE TEMP TABLE tmp_quartos_manutencao ON COMMIT DROP AS
+    SELECT id_quarto FROM quarto WHERE estado_manutencao = 'em_manutencao';
+
+    UPDATE quarto SET estado_manutencao = 'livre_limpo'
+    WHERE id_quarto IN (SELECT id_quarto FROM tmp_quartos_manutencao);
+
     FOR h_idx IN 1..v_num_hotels LOOP
         SELECT
             ARRAY_AGG(q.id_quarto ORDER BY q.id_quarto),
@@ -250,7 +256,7 @@ BEGIN
         -- A) Quartos 1..18: reservas de 1 quarto sem sobreposição (RN03)
         FOR r_idx IN 1..18 LOOP
             v_curr := v_start_date + floor(random() * 5)::INT;
-            v_limit := CASE WHEN v_room_estados[r_idx] = 'em_manutencao' THEN v_today - 10 ELSE v_end_date END;
+            v_limit := CASE WHEN v_room_ids[r_idx] IN (SELECT id_quarto FROM tmp_quartos_manutencao) THEN v_today - 10 ELSE v_end_date END;
             v_today_clamped := FALSE;
 
             WHILE v_curr < v_limit LOOP
@@ -412,7 +418,7 @@ BEGIN
         v_r2  := 20;
         v_curr := v_start_date + floor(random() * 5)::INT;
         v_limit := CASE
-            WHEN v_room_estados[r_idx] = 'em_manutencao' OR v_room_estados[v_r2] = 'em_manutencao'
+            WHEN v_room_ids[r_idx] IN (SELECT id_quarto FROM tmp_quartos_manutencao) OR v_room_estados[v_r2] = 'em_manutencao'
             THEN v_today - 10 ELSE v_end_date
         END;
 
@@ -487,6 +493,9 @@ BEGIN
             v_curr := v_checkout + 2 + floor(random() * 6)::INT;
         END LOOP;
     END LOOP;
+
+    UPDATE quarto SET estado_manutencao = 'em_manutencao'
+    WHERE id_quarto IN (SELECT id_quarto FROM tmp_quartos_manutencao);
 END $$;
 
 COMMIT;
