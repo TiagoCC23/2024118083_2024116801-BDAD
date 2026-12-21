@@ -15,7 +15,7 @@ BEGIN
     FROM quarto WHERE id_quarto = NEW.id_quarto;
 
     IF v_estado_quarto IN ('em_manutencao') THEN
-        RAISE EXCEPTION 'O quarto % não está disponóvel por encontrar-se em manutenção.', NEW.id_quarto;
+        RAISE EXCEPTION 'O quarto % não está disponível por encontrar-se em manutenção.', NEW.id_quarto;
     END IF;
 
 
@@ -46,7 +46,7 @@ BEGIN
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
-
+DROP TRIGGER IF EXISTS trg_validarReserva ON reserva_quarto;
 CREATE TRIGGER trg_validarReserva
 BEFORE INSERT OR UPDATE ON reserva_quarto
 FOR EACH ROW
@@ -114,6 +114,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS trg_gerirPagamento ON pagamento;
 CREATE TRIGGER trg_gerirPagamento
 AFTER INSERT OR UPDATE ON pagamento
 FOR EACH ROW
