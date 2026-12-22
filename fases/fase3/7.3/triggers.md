@@ -14,7 +14,7 @@ Sempre que uma regra pode ser validada isoladamente sobre os atributos da própr
 | **`FOREIGN KEY`** | `reserva(id_cliente) -> cliente`, `reserva_quarto(id_quarto) -> quarto` | Impede associações a clientes, quartos ou reservas inexistentes. |
 | **`UNIQUE`** | `cliente(nif)`, `cliente(email)`, `quarto(id_hotel, num_quarto)` | Evita clientes duplicados e impede dois quartos com o mesmo número no mesmo hotel. |
 | **`NOT NULL`** | `data_checkin`, `data_checkout`, `valor_prestacao`, `estado_reserva` | Obriga ao preenchimento dos dados essenciais para o funcionamento operacional. |
-| **`CHECK`** | `data_checkout > data_checkin`, `valor_prestacao > 0`, `preco_aplicado >= 0`, domínios `IN (...)` | Garante estadias de pelo menos 1 noite, impede valores monetários negativos e restringe estados a valores válidos. |
+| **`CHECK`** | `data_checkout > data_checkin`, `valor_prestacao > 0`, `preco_aplicado > 0`, domínios `IN (...)` | Garante estadias de pelo menos 1 noite, impede valores monetários negativos e restringe estados a valores válidos. |
 
 ---
 
