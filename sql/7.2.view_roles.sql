@@ -13,6 +13,7 @@ DROP VIEW IF EXISTS vw_quartos_porto;
 DROP VIEW IF EXISTS vw_funcionarios_porto;
 
 DROP USER IF EXISTS user_rec_porto, user_gestor_porto, user_gestor_cadeia;
+DROP OWNED BY role_rececionista_porto, role_gestor_hotel_porto, role_gestor_cadeia;
 DROP ROLE IF EXISTS role_rececionista_porto, role_gestor_hotel_porto, role_gestor_cadeia;
 
 BEGIN;

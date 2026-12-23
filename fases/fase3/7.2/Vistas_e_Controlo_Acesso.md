@@ -57,21 +57,21 @@ Rastreabilidade: **necessidade de acesso → privilégio → teste**
 
 | ID | Utilizador (`ROLE`) | Operação Testada | Resultado Esperado | Resultado Observado |
 |---|---|---|---|---|
-| **T1** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` em `vw_reservas_porto` | Permitido | *(preencher após execução)* |
-| **T2** | `user_rec_porto` (`role_rececionista_porto`) | `UPDATE` de `estado_manutencao` em `vw_quartos_porto` | Permitido | *(preencher após execução)* |
-| **T3** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` direto na tabela `quarto` | Recusado (`permission denied for table quarto`) | *(preencher após execução)* |
-| **T4** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` em `funcionario` e `vw_funcionarios_porto` | Recusado (`permission denied`) | *(preencher após execução)* |
-| **T5** | `user_rec_porto` (`role_rececionista_porto`) | `DELETE` em `cliente` | Recusado (`permission denied for table cliente`) | *(preencher após execução)* |
-| **T6** | `user_rec_porto` (`role_rececionista_porto`) | `UPDATE` em `tipo_quarto` | Recusado (`permission denied for table tipo_quarto`) | *(preencher após execução)* |
-| **T7** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_reservas_porto` (herdado) | Permitido | *(preencher após execução)* |
-| **T8** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_funcionarios_porto` | Permitido | *(preencher após execução)* |
-| **T9** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` direto na tabela `funcionario` | Recusado (`permission denied for table funcionario`) | *(preencher após execução)* |
-| **T10** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_faturacao_mensal_hotel` | Recusado (`permission denied for view vw_faturacao_mensal_hotel`) | *(preencher após execução)* |
-| **T11** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `UPDATE` em `tipo_quarto` e `DELETE` em `hotel` | Recusado (`permission denied`) | *(preencher após execução)* |
-| **T12** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `SELECT` em `vw_faturacao_mensal_hotel` | Permitido | *(preencher após execução)* |
-| **T13** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `SELECT` na tabela `funcionario` | Permitido | *(preencher após execução)* |
-| **T14** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `UPDATE` em `tipo_quarto` (dentro de `BEGIN ... ROLLBACK`) | Permitido | *(preencher após execução)* |
-| **T15** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `DROP TABLE hotel_servico` | Recusado (`must be owner of table hotel_servico`) | *(preencher após execução)* |
+| **T1** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` em `vw_reservas_porto` | Permitido | Permitido (devolveu `id_reserva`, `nome_cliente`, `estado_reserva`, `valor_total_reserva`, `total_pago`) |
+| **T2** | `user_rec_porto` (`role_rececionista_porto`) | `UPDATE` de `estado_manutencao` em `vw_quartos_porto` | Permitido | Permitido (`UPDATE 1` na alteração e `UPDATE 1` na reposição) |
+| **T3** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` direto na tabela `quarto` | Recusado (`permission denied for table quarto`) | Recusado (`ERROR: permission denied for table quarto`) |
+| **T4** | `user_rec_porto` (`role_rececionista_porto`) | `SELECT` em `funcionario` e `vw_funcionarios_porto` | Recusado (`permission denied`) | Recusado (`ERROR: permission denied for table funcionario` e `ERROR: permission denied for view vw_funcionarios_porto`) |
+| **T5** | `user_rec_porto` (`role_rececionista_porto`) | `DELETE` em `cliente` | Recusado (`permission denied for table cliente`) | Recusado (`ERROR: permission denied for table cliente`) |
+| **T6** | `user_rec_porto` (`role_rececionista_porto`) | `UPDATE` em `tipo_quarto` | Recusado (`permission denied for table tipo_quarto`) | Recusado (`ERROR: permission denied for table tipo_quarto`) |
+| **T7** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_reservas_porto` (herdado) | Permitido | Permitido (devolveu `id_reserva`, `nome_cliente`, `valor_total_reserva`) |
+| **T8** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_funcionarios_porto` | Permitido | Permitido (devolveu `id_funcionario`, `nome`, `cargo`) |
+| **T9** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` direto na tabela `funcionario` | Recusado (`permission denied for table funcionario`) | Recusado (`ERROR: permission denied for table funcionario`) |
+| **T10** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `SELECT` em `vw_faturacao_mensal_hotel` | Recusado (`permission denied for view vw_faturacao_mensal_hotel`) | Recusado (`ERROR: permission denied for view vw_faturacao_mensal_hotel`) |
+| **T11** | `user_gestor_porto` (`role_gestor_hotel_porto`) | `UPDATE` em `tipo_quarto` e `DELETE` em `hotel` | Recusado (`permission denied`) | Recusado (`ERROR: permission denied for table tipo_quarto` e `ERROR: permission denied for table hotel`) |
+| **T12** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `SELECT` em `vw_faturacao_mensal_hotel` | Permitido | Permitido (devolveu `id_hotel`, `nome_hotel`, `ano`, `mes`, `total_reservas_pagas`, `total_transacoes`, `receita_total`) |
+| **T13** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `SELECT` na tabela `funcionario` | Permitido | Permitido (devolveu `id_funcionario`, `id_hotel`, `nome`, `cargo`) |
+| **T14** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `UPDATE` em `tipo_quarto` (dentro de `BEGIN ... ROLLBACK`) | Permitido | Permitido (`BEGIN`, `UPDATE 1`, `ROLLBACK`) |
+| **T15** | `user_gestor_cadeia` (`role_gestor_cadeia`) | `DROP TABLE hotel_servico` | Recusado (`must be owner of table hotel_servico`) | Recusado (`BEGIN`, `ERROR: must be owner of table hotel_servico`, `ROLLBACK`) |
 
 ---
 

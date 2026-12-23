@@ -1,86 +1,97 @@
 # 7.4. Testes de Integridade e Controlo de Acesso
 
-## 1. Estratégia e Reprodutibilidade
+## 1. Estratégia de Validação e Reprodutibilidade
 
-Foram realizados testes **positivos** (operações válidas que devem ser aceites) e **negativos** (violações que devem ser rejeitadas pelo SGBD) aos mecanismos implementados:
+Para validar os mecanismos de integridade implementados (Fase 2 e secção 7.3) e o controlo de acesso (secção 7.2), foram criados dois scripts SQL reprodutíveis:
 
-- **Integridade declarativa e triggers:** `sql/test_integrity.sql` (corre dentro de `BEGIN; ... ROLLBACK;` usando blocos `DO $$ ... EXCEPTION ... $$`, permitindo executar todos os testes de seguida sem deixar dados residuais após os dados de `seed.sql`).
-- **Controlo de acesso (vistas, papéis e privilégios):** `sql/test_access_control.sql` (detalhado na secção 7.2).
+- **`sql/7.4.test_integrity.sql`**: executa testes positivos e negativos sobre as restrições declarativas (`PRIMARY KEY`, `UNIQUE`, `FOREIGN KEY`, `ON DELETE RESTRICT`, `NOT NULL`, `CHECK`) e sobre os triggers (`trg_validarReserva` e `trg_gerirPagamento`). Cada teste corre dentro de `BEGIN; ... ROLLBACK;`, preservando o estado base de `seed.sql` e evitando que o erro de um teste negativo aborte os seguintes.
+- **`sql/7.2.test_access_control.sql`**: executa testes positivos e negativos para cada papel (`role_rececionista_porto`, `role_gestor_hotel_porto` e `role_gestor_cadeia`) através dos respetivos utilizadores (`user_rec_porto`, `user_gestor_porto`, `user_gestor_cadeia`).
 
----
+### Como reproduzir
 
-## 2. Rastreabilidade: Regra de Negócio → Mecanismo de Integridade → Teste
+```powershell
+chcp 65001
 
-### 2.1. Testes de Integridade Declarativa
-
-| ID | Regra / Propriedade | Mecanismo (`schema.sql`) | Tipo | Descrição do Teste | Resultado Esperado | Resultado Observado |
-|---|---|---|---|---|---|---|
-| **TI01** | Dados válidos (cliente + reserva + quarto + serviço + pagamento) | `PK`, `FK`, `NOT NULL`, `UNIQUE`, `CHECK` | Positivo | Inserir um cliente válido, uma reserva futura válida para um quarto `'livre_limpo'`, associar o quarto, registar 1 serviço e 1 prestação `'pendente'`. | Todas as inserções aceites sem erro. | *(executar e colar saída do `psql`)* |
-| **TI02** | **RN08** (Cargo `gestor_cadeia` sem hotel) | `chk_funcionario_hotel_cargo` | Positivo | Inserir um funcionário com `cargo = 'gestor_cadeia'` e `id_hotel = NULL`. | Inserção aceite. | *(executar e colar saída do `psql`)* |
-| **TI03** | Integridade de entidade (`PK` única) | `pk_reserva_quarto` | Negativo | Inserir em `reserva_quarto` um par `(id_reserva, id_quarto)` já existente no `seed.sql`. | Rejeitado (`duplicate key value violates unique constraint` / `SQLSTATE 23505`). | *(executar e colar saída do `psql`)* |
-| **TI04** | **RN05** (`NIF` único) | `uq_cliente_nif` | Negativo | Inserir um novo cliente com `nif = '245678901'` (já atribuído a *Ana Ferreira*). | Rejeitado (`unique_violation` / `SQLSTATE 23505`). | *(executar e colar saída do `psql`)* |
-| **TI05** | **RN05** (`Doc_Identificacao` único) | `uq_cliente_doc` | Negativo | Inserir um novo cliente com o mesmo `doc_identificacao` de *Ana Ferreira*. | Rejeitado (`unique_violation` / `SQLSTATE 23505`). | *(executar e colar saída do `psql`)* |
-| **TI06** | Unicidade composta por hotel (D1) | `UNIQUE (id_hotel, num_quarto)` | Negativo | Inserir um novo quarto no `Hotel UFP Porto` (`id_hotel = 1`) com `num_quarto = '101'`, já existente nesse hotel. | Rejeitado (`unique_violation` / `SQLSTATE 23505`). | *(executar e colar saída do `psql`)* |
-| **TI07** | **RN01** (Cliente inexistente) | `fk_reserva_cliente` | Negativo | Inserir uma reserva com `id_cliente = 999999`. | Rejeitado (`foreign_key_violation` / `SQLSTATE 23503`). | *(executar e colar saída do `psql`)* |
-| **TI08** | Integridade referencial (`ON DELETE RESTRICT`) | `fk_reserva_cliente` | Negativo | Tentar eliminar (`DELETE`) o cliente *Ana Ferreira* (que possui reservas no histórico). | Rejeitado (`foreign_key_violation` / `SQLSTATE 23503`). | *(executar e colar saída do `psql`)* |
-| **TI09** | **RN01** (`NULL` não permitido) | `reserva.id_cliente NOT NULL` | Negativo | Inserir uma reserva com `id_cliente = NULL`. | Rejeitado (`not_null_violation` / `SQLSTATE 23502`). | *(executar e colar saída do `psql`)* |
-| **TI10** | `NULL` não permitido em campo obrigatório | `quarto.estado_manutencao NOT NULL` *(ou `cliente.nif NOT NULL`)* | Negativo | Inserir um cliente com `nif = NULL`. | Rejeitado (`not_null_violation` / `SQLSTATE 23502`). | *(executar e colar saída do `psql`)* |
-| **TI11** | **RN02** (Check-out > Check-in) | `chk_reserva_datas` | Negativo | Inserir uma reserva com `data_checkout = data_checkin` (0 noites). | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-| **TI12** | **RN06** (Valor monetário inválido) | `chk_pagamento_valor` | Negativo | Inserir uma prestação em `pagamento` com `valor_prestacao = -50.00` (e testar também `0.00`, conforme definição `> 0` de 6.3). | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-| **TI13** | **RN07** / Domínio de método de pagamento | `chk_pagamento_metodo` | Negativo | Inserir pagamento com `metodo_pagamento = 'criptomoeda'`. | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-| **TI14** | **RN08** (`gestor_cadeia` com hotel) | `chk_funcionario_hotel_cargo` | Negativo | Inserir funcionário com `cargo = 'gestor_cadeia'` e `id_hotel = 1`. | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-| **TI15** | **RN08** (`rececionista` sem hotel) | `chk_funcionario_hotel_cargo` | Negativo | Inserir funcionário com `cargo = 'rececionista'` e `id_hotel = NULL`. | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-| **TI16** | Regra condicional de pagamento | `CHECK (estado_pagamento = 'pendente' OR (data_pagamento IS NOT NULL AND metodo_pagamento IS NOT NULL))` | Negativo | Inserir pagamento com `estado_pagamento = 'pago'`, `data_pagamento = NULL` e `metodo_pagamento = 'mbway'`. | Rejeitado (`check_violation` / `SQLSTATE 23514`). | *(executar e colar saída do `psql`)* |
-
-*(Nota sobre TI06: o mesmo `num_quarto = '101'` já existe nos hotéis 1, 2 e 3 no `seed.sql`, servindo igualmente como teste positivo da regra D1.)*
-
-### 2.2. Testes de Ativação e Comportamento dos Triggers
-
-| ID | Regra / Propriedade | Mecanismo (`triggers.sql`) | Tipo | Descrição do Teste | Resultado Esperado | Resultado Observado |
-|---|---|---|---|---|---|---|
-| **TT01** | **RN03** (Prevenção de *overbooking*) | `trg_validarReserva` (`BEFORE INSERT OR UPDATE` em `reserva_quarto`) | Negativo | Criar reserva `'confirmada'` para um intervalo que se sobrepõe a uma reserva ativa existente no mesmo quarto (ex.: Porto `102`, reserva R8) e tentar associar o quarto. | Rejeitado com `RAISE EXCEPTION` (`P0001`). | *(executar e colar saída do `psql`)* |
-| **TT02** | **RN03** (Reservas *back-to-back*) | `trg_validarReserva` | Positivo | Associar um quarto a uma nova reserva cujo `data_checkin` coincide exatamente com o `data_checkout` de uma reserva ativa anterior no mesmo quarto. | Aceite sem conflito (`existente.data_checkout > nova.data_checkin` é falso). | *(executar e colar saída do `psql`)* |
-| **TT03** | **RN03** (Canceladas não ocupam o quarto) | `trg_validarReserva` | Positivo | Associar o mesmo quarto a uma nova reserva com datas sobrepostas a uma reserva existente com `estado_reserva = 'cancelada'` (conforme caso R2/R3 do `seed.sql`). | Aceite sem conflito. | *(executar e colar saída do `psql`)* |
-| **TT04** | Quarto indisponível (`em_manutencao`) | `trg_validarReserva` | Negativo | Tentar associar o quarto `102` do `Hotel UFP Lisboa` (`estado_manutencao = 'em_manutencao'`) a uma nova reserva ativa. | Rejeitado com `RAISE EXCEPTION` (`P0001`). | *(executar e colar saída do `psql`)* |
-| **TT05** | Pagamento em reserva `'cancelada'` | `trg_gerirPagamento` (`AFTER INSERT OR UPDATE` em `pagamento`) | Negativo | Tentar inserir uma prestação para a reserva R2 (`estado_reserva = 'cancelada'`). | Rejeitado com `RAISE EXCEPTION` (`P0001`). | *(executar e colar saída do `psql`)* |
-| **TT06** | Teto de pagamentos (excesso) | `trg_gerirPagamento` | Negativo | Inserir/liquidar uma prestação cujo total pago (`SUM`) ultrapasse o valor total calculado da estadia (noites × `preco_noite` + serviços). | Rejeitado com `RAISE EXCEPTION` (`P0001`). | *(executar e colar saída do `psql`)* |
-| **TT07** | Confirmação automática de reserva | `trg_gerirPagamento` | Positivo | Numa reserva `'pendente'` com quarto associado, registar/atualizar a última prestação para `estado_pagamento = 'pago'` igualando exatamente o valor total da estadia. | Inserção/atualização aceite e `reserva.estado_reserva` alterado automaticamente para `'confirmada'`. | *(executar e colar saída do `psql`)* |
-
----
-
-## 3. Rastreabilidade: Necessidade de Acesso → Privilégio → Teste
-
-Os testes de controlo de acesso estão implementados em `sql/test_access_control.sql` e documentados integralmente na **secção 7.2 (`Vistas_e_Controlo_Acesso.md`, testes T1–T15)**. Apresenta-se aqui a síntese rastreável:
-
-| ID (7.2) | Ator / `ROLE` (`USER`) | Necessidade de Acesso (Fase 1) | Privilégio Testado | Operação | Resultado Esperado | Resultado Observado |
-|---|---|---|---|---|---|---|
-| **T1** | `role_rececionista_porto` (`user_rec_porto`) | Consultar reservas do seu hotel | `SELECT` em `vw_reservas_porto` | `SELECT` na vista | Permitido | *(executar e colar saída)* |
-| **T2** | `role_rececionista_porto` (`user_rec_porto`) | Gerir estado dos quartos do seu hotel | `UPDATE` em `vw_quartos_porto` | `UPDATE estado_manutencao` | Permitido | *(executar e colar saída)* |
-| **T3** | `role_rececionista_porto` (`user_rec_porto`) | Restrito ao hotel afeto | Sem privilégio em `quarto` | `SELECT` direto em `quarto` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T4** | `role_rececionista_porto` (`user_rec_porto`) | Sem acesso a dados de RH | Sem privilégio em `funcionario` / `vw_funcionarios_porto` | `SELECT` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T5** | `role_rececionista_porto` (`user_rec_porto`) | Preservar histórico de clientes | Sem `DELETE` em `cliente` | `DELETE FROM cliente` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T6** | `role_rececionista_porto` (`user_rec_porto`) | Catálogo global só de leitura | Sem `UPDATE` em `tipo_quarto` | `UPDATE tipo_quarto` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T7** | `role_gestor_hotel_porto` (`user_gestor_porto`) | Herança operacional do seu hotel | `SELECT` herdado em `vw_reservas_porto` | `SELECT` na vista | Permitido | *(executar e colar saída)* |
-| **T8** | `role_gestor_hotel_porto` (`user_gestor_porto`) | Gerir equipa do seu hotel | `SELECT` em `vw_funcionarios_porto` | `SELECT` na vista | Permitido | *(executar e colar saída)* |
-| **T9** | `role_gestor_hotel_porto` (`user_gestor_porto`) | Restrito aos colaboradores do seu hotel | Sem privilégio direto em `funcionario` | `SELECT` em `funcionario` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T10** | `role_gestor_hotel_porto` (`user_gestor_porto`) | Sem visão global de faturação | Sem privilégio em `vw_faturacao_mensal_hotel` | `SELECT` na vista | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T11** | `role_gestor_hotel_porto` (`user_gestor_porto`) | Sem alterar tarifas globais nem apagar hotéis | Sem `UPDATE` em `tipo_quarto` / `DELETE` em `hotel` | `UPDATE` / `DELETE` | Recusado (`permission denied`) | *(executar e colar saída)* |
-| **T12** | `role_gestor_cadeia` (`user_gestor_cadeia`) | Análise agregada entre hotéis | `SELECT` em `vw_faturacao_mensal_hotel` | `SELECT` na vista | Permitido | *(executar e colar saída)* |
-| **T13** | `role_gestor_cadeia` (`user_gestor_cadeia`) | Gestão de RH em toda a cadeia | `SELECT` em `funcionario` | `SELECT` na tabela | Permitido | *(executar e colar saída)* |
-| **T14** | `role_gestor_cadeia` (`user_gestor_cadeia`) | Gestão global de dados | `UPDATE` em `tipo_quarto` | `UPDATE` (`BEGIN ... ROLLBACK`) | Permitido | *(executar e colar saída)* |
-| **T15** | `role_gestor_cadeia` (`user_gestor_cadeia`) | Não alterar estrutura do esquema | Não é owner das tabelas | `DROP TABLE hotel_servico` | Recusado (`must be owner`) | *(executar e colar saída)* |
-
----
-
-## 4. Como Executar
-
-```bash
-psql -U postgres -d hotel_db -v ON_ERROR_STOP=1 -f sql/6.3.schema.sql
+psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f sql/6.3.schema.sql
 psql -U postgres -d hotel_db -v ON_ERROR_STOP=1 -f sql/6.4.seed.sql
 psql -U postgres -d hotel_db -v ON_ERROR_STOP=1 -f sql/7.3.triggers.sql
-psql -U postgres -d hotel_db -v ON_ERROR_STOP=1 -f sql/7.2.views_roles.sql
-
-psql -U postgres -d hotel_db -f sql/7.4.test_integrity.sql
-
-psql -U postgres -d hotel_db -f sql/7.2.test_access_control.sql
+psql -U postgres -d hotel_db -f sql/7.2.view_roles.sql
+psql -U postgres -d hotel_db -P pager=off -f sql/7.4.test_integrity.sql
+psql -U postgres -d hotel_db -P pager=off -f sql/7.2.test_access_control.sql
 ```
+
+---
+
+## 2. Testes de Integridade Declarativa
+
+Rastreabilidade: **regra de negócio / requisito → mecanismo de integridade → teste**
+
+| ID | Tipo | Regra / Requisito | Mecanismo de Integridade | Cenário Testado | Resultado Esperado | Resultado Observado |
+|---|---|---|---|---|---|---|
+| **TI01** | Positivo | RD04, RD05, RN01, RN02, RN05 | `PK`, `FK`, `NOT NULL`, `UNIQUE`, `CHECK` | Inserção de cliente válido seguida de reserva válida (`2029-06-10` a `2029-06-12`). | Aceite (`INSERT 0 1` em `cliente` e `reserva`). | Aceite (`INSERT 0 1`, `INSERT 0 1`, `ROLLBACK`). |
+| **TI02** | Positivo | **RN08** (Cargo vs. Hotel) | `CHECK` (`chk_cargo_hotel`) | Inserção de funcionário `gestor_cadeia` com `id_hotel = NULL`. | Aceite (`INSERT 0 1`). | Aceite (`INSERT 0 1`, `ROLLBACK`). |
+| **TI03** | Negativo | Integridade de entidade (`PK`) | `PRIMARY KEY` (`reserva_quarto_pkey`) | Inserção de par `(id_reserva, id_quarto)` já existente em `reserva_quarto`. | Recusado (`unique constraint`). | Recusado: `duplicate key value violates unique constraint "reserva_quarto_pkey"` — `Key (id_reserva, id_quarto)=(1, 1) already exists.` |
+| **TI04** | Negativo | **RN05** (NIF único) | `UNIQUE (nif)` (`cliente_nif_key`) | Inserção de cliente com `nif` já existente. | Recusado (`unique constraint`). | Recusado: `duplicate key value violates unique constraint "cliente_nif_key"` — `Key (nif)=(200000001) already exists.` |
+| **TI05** | Negativo | **RN05** (Doc. de identificação único) | `UNIQUE (doc_identificacao)` (`cliente_doc_identificacao_key`) | Inserção de cliente com `doc_identificacao` já existente. | Recusado (`unique constraint`). | Recusado: `duplicate key value violates unique constraint "cliente_doc_identificacao_key"` — `Key (doc_identificacao)=(DOC00000001) already exists.` |
+| **TI06** | Negativo | **D1 / RD02** (Quarto único por hotel) | `UNIQUE (id_hotel, num_quarto)` (`uq_quarto_hotel_num`) | Inserção de quarto `'101'` no `id_hotel = 1` (já existente). | Recusado (`unique constraint`). | Recusado: `duplicate key value violates unique constraint "uq_quarto_hotel_num"` — `Key (id_hotel, num_quarto)=(1, 101) already exists.` |
+| **TI07** | Negativo | **RN01** (Cliente registado) | `FOREIGN KEY` (`reserva_id_cliente_fkey`) | Inserção de reserva com `id_cliente = 999999` (inexistente). | Recusado (`foreign key constraint`). | Recusado: `insert or update on table "reserva" violates foreign key constraint "reserva_id_cliente_fkey"` — `Key (id_cliente)=(999999) is not present in table "cliente".` |
+| **TI08** | Negativo | **6.1** (Histórico de reservas) | `ON DELETE RESTRICT` (`reserva_id_cliente_fkey`) | Tentativa de eliminar cliente com reservas associadas. | Recusado (`RESTRICT`). | Recusado: `update or delete on table "cliente" violates RESTRICT setting of foreign key constraint "reserva_id_cliente_fkey" on table "reserva"` — `Key (id_cliente)=(4655) is referenced from table "reserva".` |
+| **TI09** | Negativo | **RN01** (Cliente obrigatório) | `NOT NULL` em `reserva.id_cliente` | Inserção de reserva com `id_cliente = NULL`. | Recusado (`not-null constraint`). | Recusado: `null value in column "id_cliente" of relation "reserva" violates not-null constraint.` |
+| **TI10** | Negativo | **RD04 / RN05** (NIF obrigatório) | `NOT NULL` em `cliente.nif` | Inserção de cliente com `nif = NULL`. | Recusado (`not-null constraint`). | Recusado: `null value in column "nif" of relation "cliente" violates not-null constraint.` |
+| **TI11** | Negativo | **RN02** (Check-out > Check-in) | `CHECK` (`chk_datas_reserva`) | Inserção de reserva com `data_checkin = data_checkout = '2029-07-05'`. | Recusado (`check constraint`). | Recusado: `new row for relation "reserva" violates check constraint "chk_datas_reserva".` |
+| **TI12** | Negativo | **RN06** (Valores monetários positivos) | `CHECK` (`chk_pagamento_valor`) | Inserção de pagamento com `valor_prestacao = -50.00`. | Recusado (`check constraint`). | Recusado: `new row for relation "pagamento" violates check constraint "chk_pagamento_valor".` |
+| **TI13** | Negativo | **RN07** (Domínio de método de pagamento) | `CHECK` (`chk_pagamento_metodo`) | Inserção de pagamento com `metodo_pagamento = 'criptomoeda'`. | Recusado (`check constraint`). | Recusado: `new row for relation "pagamento" violates check constraint "chk_pagamento_metodo".` |
+| **TI14** | Negativo | **RN08** (`gestor_cadeia` sem hotel) | `CHECK` (`chk_cargo_hotel`) | Inserção de `gestor_cadeia` com `id_hotel = 1`. | Recusado (`check constraint`). | Recusado: `new row for relation "funcionario" violates check constraint "chk_cargo_hotel".` |
+| **TI15** | Negativo | **RN08** (`rececionista` com hotel) | `CHECK` (`chk_cargo_hotel`) | Inserção de `rececionista` com `id_hotel = NULL`. | Recusado (`check constraint`). | Recusado: `new row for relation "funcionario" violates check constraint "chk_cargo_hotel".` |
+| **TI16** | Negativo | **RD06 / 6.1** (Consistência do pagamento) | `CHECK` (`chk_pagamento_pago_campos`) | Inserção de pagamento `'pago'` com `data_pagamento = NULL`. | Recusado (`check constraint`). | Recusado: `new row for relation "pagamento" violates check constraint "chk_pagamento_pago_campos".` |
+
+---
+
+## 3. Testes de Ativação e Comportamento dos Triggers
+
+Rastreabilidade: **regra de negócio → trigger → teste**
+
+| ID | Tipo | Regra / Requisito | Trigger | Cenário Testado | Resultado Esperado | Resultado Observado |
+|---|---|---|---|---|---|---|
+| **TT01** | Negativo | **RN03** (Sem overbooking) | `trg_validarReserva` (`BEFORE INSERT OR UPDATE` em `reserva_quarto`) | Alocação de um quarto já reservado num intervalo de datas sobreposto. | Recusado com `RAISE EXCEPTION` (`Overbooking detetado...`). | Recusado: `Overbooking detetado: o quarto 1 já está reservado entre 2026-12-21 e 2026-12-23.` (`validarreserva_function()`). |
+| **TT02** | Positivo | **RN03** (Reservas *back-to-back*) | `trg_validarReserva` | Alocação do mesmo quarto com `data_checkin` igual ao `data_checkout` da reserva anterior. | Aceite (`INSERT 0 1`) sem conflito. | Aceite (`INSERT 0 1`, `INSERT 0 1`, `ROLLBACK`). |
+| **TT03** | Positivo | **RN03** (Canceladas não ocupam o quarto) | `trg_validarReserva` | Alocação de quarto sobrepondo apenas uma reserva `'cancelada'`. | Aceite (`INSERT 0 1`) sem conflito. | Aceite (`INSERT 0 1`, `INSERT 0 1`, `ROLLBACK`). |
+| **TT04** | Negativo | **RD02** (Quarto indisponível) | `trg_validarReserva` | Alocação de quarto em estado `'em_manutencao'` a uma reserva ativa. | Recusado com `RAISE EXCEPTION`. | Recusado: `O quarto 20 não está disponível por encontrar-se em manutenção.` (`validarreserva_function()`). |
+| **TT05** | Negativo | **RD05, RD06** (Bloqueio em cancelada) | `trg_gerirPagamento` (`AFTER INSERT OR UPDATE` em `pagamento`) | Registo de pagamento (`'pago'`) associado a uma reserva `'cancelada'`. | Recusado com `RAISE EXCEPTION`. | Recusado: `Não é possível registar pagamentos na reserva 11 porque esta foi cancelada.` (`gerirpagamento_function()`). |
+| **TT06** | Negativo | **RD06** (Teto de pagamentos) | `trg_gerirPagamento` | Registo de prestação paga (`99999.99€`) superior ao valor calculado da estadia. | Recusado com `RAISE EXCEPTION`. | Recusado: `Pagamento inválido: total pago (99999.99€) excede o valor calculado da estadia (115.00€).` (`gerirpagamento_function()`).* |
+| **TT07** | Positivo | **RD05, RD06** (Confirmação automática) | `trg_gerirPagamento` | Liquidação do valor exato de 1 noite numa reserva `'pendente'`. | Aceite (`INSERT 0 1`) e `reserva.estado_reserva` atualizado automaticamente para `'confirmada'`. | Aceite (`INSERT 0 1` × 3); consulta devolveu `id_reserva = 68588`, `estado_reserva = confirmada`. |
+
+*\* No terminal do Windows o símbolo `€` surgiu como `?` devido à codificação da consola.*
+
+---
+
+## 4. Testes de Controlo de Acesso
+
+Rastreabilidade: **ator / necessidade de acesso (5.4) → papel e privilégio (7.2) → teste (`sql/7.2.test_access_control.sql`)**
+
+| ID | Tipo | Ator e Necessidade de Acesso | Papel (`ROLE`) / Utilizador | Privilégio Avaliado | Operação Testada | Resultado Esperado | Resultado Observado |
+|---|---|---|---|---|---|---|---|
+| **T1** | Positivo | Rececionista — consultar reservas do seu hotel | `role_rececionista_porto` (`user_rec_porto`) | `SELECT` em `vw_reservas_porto` | `SELECT * FROM vw_reservas_porto;` | Permitido. | Permitido (devolveu `id_reserva`, `nome_cliente`, `estado_reserva`, `valor_total_reserva`, `total_pago`). |
+| **T2** | Positivo | Rececionista — atualizar estado de quartos do seu hotel | `role_rececionista_porto` (`user_rec_porto`) | `UPDATE` em `vw_quartos_porto` | `UPDATE vw_quartos_porto SET estado_manutencao = ...` | Permitido (`UPDATE 1`). | Permitido (`UPDATE 1` na alteração e `UPDATE 1` na reposição). |
+| **T3** | Negativo | Rececionista — restrito ao seu hotel | `role_rececionista_porto` (`user_rec_porto`) | Sem acesso à tabela base `quarto` | `SELECT * FROM quarto;` | Recusado (`permission denied for table quarto`). | Recusado: `ERROR: permission denied for table quarto`. |
+| **T4** | Negativo | Rececionista — sem acesso a funcionários | `role_rececionista_porto` (`user_rec_porto`) | Sem acesso a `funcionario` / `vw_funcionarios_porto` | `SELECT * FROM funcionario;` / `vw_funcionarios_porto` | Recusado (`permission denied`). | Recusado: `ERROR: permission denied for table funcionario` e `ERROR: permission denied for view vw_funcionarios_porto`. |
+| **T5** | Negativo | Rececionista — sem eliminação de histórico | `role_rececionista_porto` (`user_rec_porto`) | Sem `DELETE` em `cliente` | `DELETE FROM cliente ...` | Recusado (`permission denied for table cliente`). | Recusado: `ERROR: permission denied for table cliente`. |
+| **T6** | Negativo | Rececionista — sem alteração de tarifas globais | `role_rececionista_porto` (`user_rec_porto`) | Apenas `SELECT` em `tipo_quarto` | `UPDATE tipo_quarto ...` | Recusado (`permission denied for table tipo_quarto`). | Recusado: `ERROR: permission denied for table tipo_quarto`. |
+| **T7** | Positivo | Gestor de Hotel — consultar reservas do seu hotel | `role_gestor_hotel_porto` (`user_gestor_porto`) | Herdado de `role_rececionista_porto` | `SELECT * FROM vw_reservas_porto;` | Permitido. | Permitido (devolveu `id_reserva`, `nome_cliente`, `valor_total_reserva`). |
+| **T8** | Positivo | Gestor de Hotel — consultar/gerir equipa do seu hotel | `role_gestor_hotel_porto` (`user_gestor_porto`) | `SELECT, INSERT, UPDATE, DELETE` em `vw_funcionarios_porto` | `SELECT * FROM vw_funcionarios_porto;` | Permitido. | Permitido (devolveu `id_funcionario`, `nome`, `cargo`). |
+| **T9** | Negativo | Gestor de Hotel — restrito aos funcionários do seu hotel | `role_gestor_hotel_porto` (`user_gestor_porto`) | Sem acesso direto à tabela `funcionario` | `SELECT * FROM funcionario;` | Recusado (`permission denied for table funcionario`). | Recusado: `ERROR: permission denied for table funcionario`. |
+| **T10** | Negativo | Gestor de Hotel — sem acesso à faturação de outros hotéis | `role_gestor_hotel_porto` (`user_gestor_porto`) | Sem acesso a `vw_faturacao_mensal_hotel` | `SELECT * FROM vw_faturacao_mensal_hotel;` | Recusado (`permission denied for view vw_faturacao_mensal_hotel`). | Recusado: `ERROR: permission denied for view vw_faturacao_mensal_hotel`. |
+| **T11** | Negativo | Gestor de Hotel — sem alteração de estrutura global | `role_gestor_hotel_porto` (`user_gestor_porto`) | Sem `UPDATE` em `tipo_quarto` / `DELETE` em `hotel` | `UPDATE tipo_quarto ...` / `DELETE FROM hotel ...` | Recusado (`permission denied`). | Recusado: `ERROR: permission denied for table tipo_quarto` e `ERROR: permission denied for table hotel`. |
+| **T12** | Positivo | Gestor de Cadeia — análise agregada entre hotéis | `role_gestor_cadeia` (`user_gestor_cadeia`) | `SELECT` em `vw_faturacao_mensal_hotel` | `SELECT * FROM vw_faturacao_mensal_hotel;` | Permitido. | Permitido (devolveu `id_hotel`, `nome_hotel`, `ano`, `mes`, `total_reservas_pagas`, `total_transacoes`, `receita_total`). |
+| **T13** | Positivo | Gestor de Cadeia — gestão de equipas de toda a cadeia | `role_gestor_cadeia` (`user_gestor_cadeia`) | `SELECT` em `funcionario` | `SELECT * FROM funcionario;` | Permitido. | Permitido (devolveu `id_funcionario`, `id_hotel`, `nome`, `cargo`). |
+| **T14** | Positivo | Gestor de Cadeia — gestão de tarifas globais | `role_gestor_cadeia` (`user_gestor_cadeia`) | `UPDATE` em `tipo_quarto` | `UPDATE tipo_quarto ...` (com `ROLLBACK`) | Permitido (`UPDATE 1`). | Permitido (`BEGIN`, `UPDATE 1`, `ROLLBACK`). |
+| **T15** | Negativo | Gestor de Cadeia — proteção do esquema (DDL) | `role_gestor_cadeia` (`user_gestor_cadeia`) | Não é proprietário nem superutilizador | `DROP TABLE hotel_servico;` (com `BEGIN ... ROLLBACK`) | Recusado (`must be owner of table hotel_servico`). | Recusado: `BEGIN`, `ERROR: must be owner of table hotel_servico`, `ROLLBACK`. |
+
+---
+
+## 5. Conclusão
+
+Todos os **38 testes executados** (`TI01–TI16`, `TT01–TT07` e `T1–T15`) apresentaram o resultado esperado, comprovando na prática ambas as cadeias de rastreabilidade:
+
+- **Regra de negócio → mecanismo de integridade → teste:** todas as violações de integridade declarativa (`PK`, `UNIQUE`, `FK`, `ON DELETE RESTRICT`, `NOT NULL`, `CHECK`) e de regras inter-tabelas garantidas por triggers (`trg_validarReserva` e `trg_gerirPagamento`) foram bloqueadas antes da persistência, enquanto os cenários válidos (inserções válidas, reservas *back-to-back*, sobreposição apenas com reserva `'cancelada'` e confirmação automática após pagamento total) foram aceites corretamente.
+- **Necessidade de acesso → privilégio → teste:** cada papel (`role_rececionista_porto`, `role_gestor_hotel_porto` e `role_gestor_cadeia`) conseguiu executar apenas as operações autorizadas e foi bloqueado em todas as tentativas não autorizadas, validando o princípio do menor privilégio.

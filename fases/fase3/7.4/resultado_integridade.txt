@@ -1,0 +1,101 @@
+BEGIN
+INSERT 0 1
+INSERT 0 1
+ROLLBACK
+BEGIN
+INSERT 0 1
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:24: ERROR:  duplicate key value violates unique constraint "reserva_quarto_pkey"
+DETAIL:  Key (id_reserva, id_quarto)=(1, 1) already exists.
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:30: ERROR:  duplicate key value violates unique constraint "cliente_nif_key"
+DETAIL:  Key (nif)=(200000001) already exists.
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:36: ERROR:  duplicate key value violates unique constraint "cliente_doc_identificacao_key"
+DETAIL:  Key (doc_identificacao)=(DOC00000001) already exists.
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:42: ERROR:  duplicate key value violates unique constraint "uq_quarto_hotel_num"
+DETAIL:  Key (id_hotel, num_quarto)=(1, 101) already exists.
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:48: ERROR:  insert or update on table "reserva" violates foreign key constraint "reserva_id_cliente_fkey"
+DETAIL:  Key (id_cliente)=(999999) is not present in table "cliente".
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:54: ERROR:  update or delete on table "cliente" violates RESTRICT setting of foreign key constraint "reserva_id_cliente_fkey" on table "reserva"
+DETAIL:  Key (id_cliente)=(4655) is referenced from table "reserva".
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:60: ERROR:  null value in column "id_cliente" of relation "reserva" violates not-null constraint
+DETAIL:  Failing row contains (68601, null, null, pendente, 1, 2026-12-23 00:00:00, 2029-07-01, 2029-07-03).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:66: ERROR:  null value in column "nif" of relation "cliente" violates not-null constraint
+DETAIL:  Failing row contains (5016, Cliente Sem NIF, Portugal, CC999001010, null, ti10@teste.pt, 910001010).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:72: ERROR:  new row for relation "reserva" violates check constraint "chk_datas_reserva"
+DETAIL:  Failing row contains (68602, 1, null, pendente, 1, 2026-12-23 00:00:00, 2029-07-05, 2029-07-05).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:78: ERROR:  new row for relation "pagamento" violates check constraint "chk_pagamento_valor"
+DETAIL:  Failing row contains (81995, 1, 99, -50.00, mbway, pendente, 2026-12-23, null).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:84: ERROR:  new row for relation "pagamento" violates check constraint "chk_pagamento_metodo"
+DETAIL:  Failing row contains (81996, 1, 98, 25.00, criptomoeda, pendente, 2026-12-23, null).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:90: ERROR:  new row for relation "funcionario" violates check constraint "chk_cargo_hotel"
+DETAIL:  Failing row contains (161, 1, Gestor Inválido, gestor_cadeia, 2026-12-23, 999001414, ti14@teste.pt, 910001414).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:96: ERROR:  new row for relation "funcionario" violates check constraint "chk_cargo_hotel"
+DETAIL:  Failing row contains (162, null, Rececionista Inválido, rececionista, 2026-12-23, 999001515, ti15@teste.pt, 910001515).
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:102: ERROR:  new row for relation "pagamento" violates check constraint "chk_pagamento_pago_campos"
+DETAIL:  Failing row contains (81997, 1, 97, 25.00, mbway, pago, 2026-12-23, null).
+ROLLBACK
+BEGIN
+INSERT 0 1
+psql:sql/7.4.test_integrity.sql:126: ERROR:  Overbooking detetado: o quarto 1 já está reservado entre 2026-12-21 e 2026-12-23.
+CONTEXT:  PL/pgSQL function validarreserva_function() line 37 at RAISE
+ROLLBACK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+ROLLBACK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+ROLLBACK
+BEGIN
+INSERT 0 1
+psql:sql/7.4.test_integrity.sql:193: ERROR:  O quarto 20 não está disponível por encontrar-se em manutenção.
+CONTEXT:  PL/pgSQL function validarreserva_function() line 13 at RAISE
+ROLLBACK
+BEGIN
+psql:sql/7.4.test_integrity.sql:199: ERROR:  Não é possível registar pagamentos na reserva 11 porque esta foi cancelada.
+CONTEXT:  PL/pgSQL function gerirpagamento_function() line 18 at RAISE
+ROLLBACK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+psql:sql/7.4.test_integrity.sql:211: ERROR:  Pagamento inválido: total pago (99999.99€) excede o valor calculado da estadia (115.00€).
+CONTEXT:  PL/pgSQL function gerirpagamento_function() line 45 at RAISE
+ROLLBACK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+ id_reserva | estado_reserva 
+------------+----------------
+      68608 | confirmada
+(1 row)
+
+ROLLBACK
