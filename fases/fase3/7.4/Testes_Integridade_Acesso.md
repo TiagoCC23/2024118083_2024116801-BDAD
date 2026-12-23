@@ -11,6 +11,7 @@ Para validar os mecanismos de integridade implementados (Fase 2 e secção 7.3) 
 
 ```powershell
 chcp 65001
+$env:PGCLIENTENCODING = "UTF8"
 
 psql -U postgres -d postgres -v ON_ERROR_STOP=1 -f sql/6.3.schema.sql
 psql -U postgres -d hotel_db -v ON_ERROR_STOP=1 -f sql/6.4.seed.sql
@@ -19,6 +20,8 @@ psql -U postgres -d hotel_db -f sql/7.2.view_roles.sql
 psql -U postgres -d hotel_db -P pager=off -f sql/7.4.test_integrity.sql
 psql -U postgres -d hotel_db -P pager=off -f sql/7.2.test_access_control.sql
 ```
+
+> **Nota:** Os scripts de teste (`7.4.test_integrity.sql` e `7.2.test_access_control.sql`) são executados intencionalmente **sem** `-v ON_ERROR_STOP=1`, pois os testes negativos produzem erros SQL esperados e validados.
 
 ---
 
@@ -59,9 +62,9 @@ Rastreabilidade: **regra de negócio → trigger → teste**
 | **TT04** | Negativo | **RD02** (Quarto indisponível) | `trg_validarReserva` | Alocação de quarto em estado `'em_manutencao'` a uma reserva ativa. | Recusado com `RAISE EXCEPTION`. | Recusado: `O quarto 20 não está disponível por encontrar-se em manutenção.` (`validarreserva_function()`). |
 | **TT05** | Negativo | **RD05, RD06** (Bloqueio em cancelada) | `trg_gerirPagamento` (`AFTER INSERT OR UPDATE` em `pagamento`) | Registo de pagamento (`'pago'`) associado a uma reserva `'cancelada'`. | Recusado com `RAISE EXCEPTION`. | Recusado: `Não é possível registar pagamentos na reserva 11 porque esta foi cancelada.` (`gerirpagamento_function()`). |
 | **TT06** | Negativo | **RD06** (Teto de pagamentos) | `trg_gerirPagamento` | Registo de prestação paga (`99999.99€`) superior ao valor calculado da estadia. | Recusado com `RAISE EXCEPTION`. | Recusado: `Pagamento inválido: total pago (99999.99€) excede o valor calculado da estadia (115.00€).` (`gerirpagamento_function()`).* |
-| **TT07** | Positivo | **RD05, RD06** (Confirmação automática) | `trg_gerirPagamento` | Liquidação do valor exato de 1 noite numa reserva `'pendente'`. | Aceite (`INSERT 0 1`) e `reserva.estado_reserva` atualizado automaticamente para `'confirmada'`. | Aceite (`INSERT 0 1` × 3); consulta devolveu `id_reserva = 68588`, `estado_reserva = confirmada`. |
+| **TT07** | Positivo | **RD05, RD06** (Confirmação automática) | `trg_gerirPagamento` | Liquidação do valor exato de 1 noite numa reserva `'pendente'` (estadia de 1 noite). | Aceite (`INSERT 0 1`) e `reserva.estado_reserva` atualizado automaticamente para `'confirmada'`. | Aceite (`INSERT 0 1` × 3); consulta devolveu `id_reserva = 68588`, `estado_reserva = confirmada`. |
 
-*\* No terminal do Windows o símbolo `€` surgiu como `?` devido à codificação da consola.*
+*\* No terminal do Windows, o símbolo `€` surgiu como `?` na execução original devido à codificação da consola (evitável com `$env:PGCLIENTENCODING = "UTF8"`).*
 
 ---
 
@@ -89,9 +92,16 @@ Rastreabilidade: **ator / necessidade de acesso (5.4) → papel e privilégio (7
 
 ---
 
-## 5. Conclusão
+## 5. Resumo e Conclusão
+
+| Grupo de Testes | Positivos | Negativos | Total | Taxa de Conformidade |
+|---|---:|---:|---:|---:|
+| Integridade Declarativa (`TI01–TI16`) | 2 | 14 | 16 | 100% |
+| Triggers (`TT01–TT07`) | 3 | 4 | 7 | 100% |
+| Controlo de Acesso (`T1–T15`) | 7 | 8 | 15 | 100% |
+| **Total** | **12** | **26** | **38** | **100%** |
 
 Todos os **38 testes executados** (`TI01–TI16`, `TT01–TT07` e `T1–T15`) apresentaram o resultado esperado, comprovando na prática ambas as cadeias de rastreabilidade:
 
-- **Regra de negócio → mecanismo de integridade → teste:** todas as violações de integridade declarativa (`PK`, `UNIQUE`, `FK`, `ON DELETE RESTRICT`, `NOT NULL`, `CHECK`) e de regras inter-tabelas garantidas por triggers (`trg_validarReserva` e `trg_gerirPagamento`) foram bloqueadas antes da persistência, enquanto os cenários válidos (inserções válidas, reservas *back-to-back*, sobreposição apenas com reserva `'cancelada'` e confirmação automática após pagamento total) foram aceites corretamente.
+- **Regra de negócio → mecanismo de integridade → teste:** todas as violações de integridade declarativa (`PK`, `UNIQUE`, `FK`, `ON DELETE RESTRICT`, `NOT NULL`, `CHECK`) e de regras inter-tabelas garantidas por triggers (`trg_validarReserva` e `trg_gerirPagamento`) foram bloqueadas antes da persistência, enquanto os cenários válidos (inserções válidas, reservas *back-to-back*, sobreposição apenas com reserva `'cancelada'` e confirmação automática após liquidação da reserva em `TT07`) foram aceites corretamente.
 - **Necessidade de acesso → privilégio → teste:** cada papel (`role_rececionista_porto`, `role_gestor_hotel_porto` e `role_gestor_cadeia`) conseguiu executar apenas as operações autorizadas e foi bloqueado em todas as tentativas não autorizadas, validando o princípio do menor privilégio.

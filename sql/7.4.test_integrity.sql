@@ -1,4 +1,8 @@
--- 
+-- psql -U postgres -d hotel_db -P pager=off -f sql/7.4.test_integrity.sql
+
+----------------
+-- INTEGRIDADE
+----------------
 
 -- TI01 [POSITIVO]: Dados válidos (cliente + reserva)
 BEGIN;
@@ -20,7 +24,7 @@ BEGIN;
 INSERT INTO reserva_quarto (id_reserva, id_quarto)
 SELECT id_reserva, id_quarto
 FROM reserva_quarto
-ORDER BY id_reserva
+ORDER BY id_reserva, id_quarto
 LIMIT 1;
 ROLLBACK;
 
@@ -102,9 +106,9 @@ INSERT INTO pagamento (id_reserva, numero_prestacao, valor_prestacao, metodo_pag
 VALUES ((SELECT id_reserva FROM reserva WHERE estado_reserva <> 'cancelada' ORDER BY id_reserva LIMIT 1), 97, 25.00, 'mbway', 'pago', CURRENT_DATE, NULL);
 ROLLBACK;
 
--- =============================================================================
+---------------
 -- TRIGGERS
--- =============================================================================
+---------------
 
 -- TT01 [NEGATIVO]: trg_validarReserva - overbooking
 BEGIN;
@@ -113,16 +117,20 @@ SELECT (SELECT id_cliente FROM cliente ORDER BY id_cliente LIMIT 1),
        NULL, CURRENT_DATE, r.data_checkin, r.data_checkout, 'confirmada', 1
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva IN ('pendente', 'confirmada')
-ORDER BY r.id_reserva
+  AND q.estado_manutencao <> 'em_manutencao'
+ORDER BY r.id_reserva, rq.id_quarto
 LIMIT 1;
 
 INSERT INTO reserva_quarto (id_reserva, id_quarto)
 SELECT (SELECT MAX(id_reserva) FROM reserva), rq.id_quarto
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva IN ('pendente', 'confirmada')
-ORDER BY r.id_reserva
+  AND q.estado_manutencao <> 'em_manutencao'
+ORDER BY r.id_reserva, rq.id_quarto
 LIMIT 1;
 ROLLBACK;
 
@@ -133,16 +141,20 @@ SELECT (SELECT id_cliente FROM cliente ORDER BY id_cliente LIMIT 1),
        NULL, CURRENT_DATE, r.data_checkout, r.data_checkout + 2, 'pendente', 1
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva IN ('pendente', 'confirmada')
-ORDER BY r.data_checkout DESC, r.id_reserva DESC
+  AND q.estado_manutencao <> 'em_manutencao'
+ORDER BY r.data_checkout DESC, r.id_reserva DESC, rq.id_quarto
 LIMIT 1;
 
 INSERT INTO reserva_quarto (id_reserva, id_quarto)
 SELECT (SELECT MAX(id_reserva) FROM reserva), rq.id_quarto
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva IN ('pendente', 'confirmada')
-ORDER BY r.data_checkout DESC, r.id_reserva DESC
+  AND q.estado_manutencao <> 'em_manutencao'
+ORDER BY r.data_checkout DESC, r.id_reserva DESC, rq.id_quarto
 LIMIT 1;
 ROLLBACK;
 
@@ -153,7 +165,9 @@ SELECT (SELECT id_cliente FROM cliente ORDER BY id_cliente LIMIT 1),
        NULL, CURRENT_DATE, r.data_checkin, r.data_checkout, 'pendente', 1
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva = 'cancelada'
+  AND q.estado_manutencao <> 'em_manutencao'
   AND NOT EXISTS (
       SELECT 1
       FROM reserva_quarto rq2
@@ -163,14 +177,16 @@ WHERE r.estado_reserva = 'cancelada'
         AND r2.data_checkin < r.data_checkout
         AND r2.data_checkout > r.data_checkin
   )
-ORDER BY r.id_reserva
+ORDER BY r.id_reserva, rq.id_quarto
 LIMIT 1;
 
 INSERT INTO reserva_quarto (id_reserva, id_quarto)
 SELECT (SELECT MAX(id_reserva) FROM reserva), rq.id_quarto
 FROM reserva r
 JOIN reserva_quarto rq ON rq.id_reserva = r.id_reserva
+JOIN quarto q ON q.id_quarto = rq.id_quarto
 WHERE r.estado_reserva = 'cancelada'
+  AND q.estado_manutencao <> 'em_manutencao'
   AND NOT EXISTS (
       SELECT 1
       FROM reserva_quarto rq2
@@ -180,7 +196,7 @@ WHERE r.estado_reserva = 'cancelada'
         AND r2.data_checkin < r.data_checkout
         AND r2.data_checkout > r.data_checkin
   )
-ORDER BY r.id_reserva
+ORDER BY r.id_reserva, rq.id_quarto
 LIMIT 1;
 ROLLBACK;
 
