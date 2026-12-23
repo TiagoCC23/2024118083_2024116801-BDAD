@@ -1,4 +1,4 @@
--- psql -U postgres -d hotel_db -f sql/7.2.test_access_control.sql
+--
 \encoding UTF8
 
 -- ----------------------------------------------------------------------------
@@ -77,6 +77,8 @@ UPDATE tipo_quarto SET preco_noite = preco_noite + 10.00 WHERE id_tipo_quarto = 
 ROLLBACK;
 
 -- [T15] RECUSADO: eliminar tabela (não é owner -> sem autorização de esquema DROP)
+BEGIN;
 DROP TABLE hotel_servico;
+ROLLBACK;
 
 RESET ROLE;
