@@ -1,3 +1,7 @@
+-- ============================================================================
+-- 7.2. Vistas e Papéis (+ Acesso)
+-- ============================================================================
+
 --psql -U postgres -d hotel_db -f sql/7.2.view_roles.sql
 \encoding UTF8
 
@@ -108,8 +112,7 @@ SELECT
 FROM pagamento p
 INNER JOIN reserva_hotel rh ON rh.id_reserva = p.id_reserva
 INNER JOIN hotel h ON h.id_hotel = rh.id_hotel
-WHERE p.estado_pagamento = 'pago'
-  AND p.data_pagamento IS NOT NULL
+WHERE p.estado_pagamento = 'pago' AND p.data_pagamento IS NOT NULL
 GROUP BY
     h.id_hotel,
     h.nome_hotel,
@@ -138,8 +141,7 @@ SELECT
     cargo,
     data_contratacao
 FROM funcionario
-WHERE id_hotel = 1
-  AND cargo <> 'gestor_cadeia';
+WHERE id_hotel = 1 AND cargo <> 'gestor_cadeia';
 
 -----------------
 --   PAPEIS
