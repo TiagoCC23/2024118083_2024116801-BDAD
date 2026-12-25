@@ -28,28 +28,55 @@ WHERE q.estado_manutencao IN ('livre_limpo', 'em_limpeza')
 ORDER BY tq.preco_noite, h.nome_hotel, q.num_quarto;
 
 -- =========================================================================
--- Q02 | Histórico de reservas de um cliente (Ray | Simples)
+-- Q02 | Histórico de reservas de um cliente (Rayssa)
 -- Regras: filtra por cliente (id, NIF ou email); mostra hotel, quarto(s)
 --         e estado, ordenado por data mais recente.
 -- SQL: Múltiplos JOIN + seleção, projeção e ordenação
 -- =========================================================================
-
+SELECT c.id_cliente, c.nome AS nome_cliente, h.nome_hotel, r.id_reserva, 
+    q.num_quarto, r.data_checkin, r.data_checkout, r.estado_reserva
+FROM reserva AS r
+JOIN cliente AS c ON r.id_cliente = c.id_cliente
+-- LEFT JOIN para não perder reservas ainda sem quarto associado
+LEFT JOIN reserva_quarto AS rq ON r.id_reserva = rq.id_reserva
+LEFT JOIN quarto AS q ON rq.id_quarto = q.id_quarto
+LEFT JOIN hotel AS h ON q.id_hotel = h.id_hotel
+WHERE c.id_cliente = 1 -- podia se com o NIF ou EMAIL
+ORDER BY r.data_checkin DESC, r.id_reserva DESC, q.num_quarto;
 
 -- =========================================================================
--- Q03 | Faturação por método de pagamento num mês (Ray | Intermédia)
+-- Q03 | Faturação por método de pagamento num mês (Rayssa)
 -- Regras: apenas estado_pagamento = 'pago' com data_pagamento no mês;
 --         filtra métodos com faturação acima de um mínimo (se aplicável).
 -- SQL: SUM / COUNT + GROUP BY + HAVING
 -- =========================================================================
-
+SELECT p.metodo_pagamento,
+    COUNT(*) AS num_pagamentos,
+    SUM(p.valor_prestacao) AS total_faturado
+FROM pagamento AS p
+WHERE p.estado_pagamento = 'pago'
+    -- início do mês (inclusivo)
+    AND p.data_pagamento >= DATE '2026-07-01'
+    -- início do mês seguinte (exclusivo)
+    AND p.data_pagamento < DATE '2026-08-01'
+GROUP BY p.metodo_pagamento
+HAVING SUM(p.valor_prestacao) > 100 
+ORDER BY total_faturado DESC, p.metodo_pagamento;
 
 -- =========================================================================
--- Q04 | Número de reservas por serviço adicional (Ray | Simples)
+-- Q04 | Número de reservas por serviço adicional (Rayssa)
 -- Regras: conta reservas distintas e inclui serviços com 0 usos
 --         (ex.: 'Late Check-out').
 -- SQL: LEFT JOIN + COUNT(DISTINCT ...) + GROUP BY
 -- =========================================================================
-
+SELECT s.id_servico,
+    s.nome_servico,
+    COUNT(DISTINCT rs.id_reserva) AS num_reservas -- DISTINCT evita contar duas vezes a mesma reserva
+FROM servico AS s
+-- LEFT JOIN mantém serviços sem qualquer reserva (0 usos)
+LEFT JOIN reserva_servico AS rs ON s.id_servico = rs.id_servico
+GROUP BY s.id_servico, s.nome_servico
+ORDER BY num_reservas DESC, s.nome_servico;
 
 -- =========================================================================
 -- Q05 | Taxa de ocupação por tipo de quarto num período (Tiago)
@@ -280,7 +307,49 @@ ORDER BY mes, taxa_cancelamento_pct DESC, h.nome_hotel;
 --         quartos/serviços e superior à média global por cliente.
 -- SQL: CTEs (WITH) + GROUP BY + HAVING + subconsulta
 -- =========================================================================
-
+WITH alojamento_por_reserva AS (
+    SELECT r.id_reserva, SUM(tq.preco_noite * (r.data_checkout - r.data_checkin)) AS total_alojamento
+    FROM reserva AS r
+    JOIN reserva_quarto AS rq ON r.id_reserva = rq.id_reserva
+    JOIN quarto AS q ON rq.id_quarto = q.id_quarto
+    JOIN tipo_quarto AS tq ON q.id_tipo_quarto = tq.id_tipo_quarto
+    WHERE r.estado_reserva = 'concluida'
+    GROUP BY r.id_reserva
+),
+servicos_por_reserva AS (
+    SELECT rs.id_reserva, SUM(rs.quantidade * rs.preco_aplicado) AS total_servicos
+    FROM reserva_servico AS rs
+    GROUP BY rs.id_reserva
+),
+gasto_por_reserva AS (
+    SELECT r.id_reserva, r.id_cliente,
+           COALESCE(apr.total_alojamento, 0) AS total_alojamento,
+           COALESCE(spr.total_servicos, 0) AS total_servicos,
+           COALESCE(apr.total_alojamento, 0) + COALESCE(spr.total_servicos, 0) AS total_reserva
+    FROM reserva AS r
+    -- LEFT JOIN caso não haja quarto ou serviço associado
+    LEFT JOIN alojamento_por_reserva AS apr ON r.id_reserva = apr.id_reserva
+    LEFT JOIN servicos_por_reserva AS spr ON r.id_reserva = spr.id_reserva
+    WHERE r.estado_reserva = 'concluida'
+),
+gasto_por_cliente AS (
+    SELECT gpr.id_cliente, SUM(gpr.total_reserva) AS gasto_total
+    FROM gasto_por_reserva AS gpr
+    GROUP BY gpr.id_cliente
+)
+SELECT c.id_cliente, c.nome, c.email, COUNT(gpr.id_reserva) AS num_estadias,
+       SUM(gpr.total_alojamento) AS total_alojamento,
+       SUM(gpr.total_servicos) AS total_servicos,
+       SUM(gpr.total_reserva) AS gasto_total,
+       (
+        SELECT ROUND(AVG(gasto_total), 2) 
+        FROM gasto_por_cliente
+        ) AS media_global_cliente
+FROM cliente AS c
+JOIN gasto_por_reserva AS gpr ON c.id_cliente = gpr.id_cliente
+GROUP BY c.id_cliente, c.nome, c.email
+HAVING COUNT(gpr.id_reserva) >= 2 AND SUM(gpr.total_reserva) > (SELECT AVG(gasto_total) FROM gasto_por_cliente)
+ORDER BY gasto_total DESC, num_estadias DESC, c.nome;
 
 -- =========================================================================
 -- Q11 | Ranking de serviços mais rentáveis por hotel (Ray | Avançada)
@@ -288,3 +357,49 @@ ORDER BY mes, taxa_cancelamento_pct DESC, h.nome_hotel;
 --         receita total; mantém serviços sem movimento se aplicável.
 -- SQL: Window Function (RANK/ROW_NUMBER) + LEFT JOIN
 -- =========================================================================
+WITH reserva_hotel AS (
+    SELECT DISTINCT rq.id_reserva, q.id_hotel -- 1 linha por reserva/hotel para não duplicar serviços
+    FROM reserva_quarto AS rq
+    JOIN quarto AS q ON rq.id_quarto = q.id_quarto
+),
+receita_servico_hotel AS (
+    SELECT rh.id_hotel, rs.id_servico, SUM(rs.quantidade * rs.preco_aplicado) AS receita_servico
+    FROM reserva_servico AS rs
+    JOIN reserva AS r ON rs.id_reserva = r.id_reserva
+    JOIN reserva_hotel AS rh ON r.id_reserva = rh.id_reserva
+    WHERE r.estado_reserva <> 'cancelada'
+    GROUP BY rh.id_hotel, rs.id_servico
+),
+alojamento_hotel AS (
+    SELECT q.id_hotel, SUM(tq.preco_noite * (r.data_checkout - r.data_checkin)) AS total_alojamento
+    FROM reserva AS r
+    JOIN reserva_quarto AS rq ON r.id_reserva = rq.id_reserva
+    JOIN quarto AS q ON rq.id_quarto = q.id_quarto
+    JOIN tipo_quarto AS tq ON q.id_tipo_quarto = tq.id_tipo_quarto
+    WHERE r.estado_reserva <> 'cancelada'
+    GROUP BY q.id_hotel
+)
+SELECT h.id_hotel,
+       h.nome_hotel,
+       s.nome_servico,
+       COALESCE(rsh.receita_servico, 0) AS receita_servico,
+       RANK() OVER (
+           PARTITION BY h.id_hotel
+           ORDER BY COALESCE(rsh.receita_servico, 0) DESC
+       ) AS ranking_hotel,
+       ROUND(
+           COALESCE(rsh.receita_servico, 0) * 100.0 / NULLIF(SUM(COALESCE(rsh.receita_servico, 0)) 
+           OVER (PARTITION BY h.id_hotel), 0), 2
+       ) AS peso_receita_servicos_pct,
+       ROUND(
+           COALESCE(rsh.receita_servico, 0) * 100.0 / 
+           NULLIF(
+            COALESCE(ah.total_alojamento, 0) + SUM(COALESCE(rsh.receita_servico, 0)) OVER (PARTITION BY h.id_hotel), 0
+            ), 2
+       ) AS peso_receita_total_pct
+FROM servico AS s
+-- LEFT JOIN mantém serviços sem movimento
+LEFT JOIN receita_servico_hotel AS rsh ON s.id_servico = rsh.id_servico
+LEFT JOIN hotel AS h ON rsh.id_hotel = h.id_hotel
+LEFT JOIN alojamento_hotel AS ah ON h.id_hotel = ah.id_hotel
+ORDER BY h.nome_hotel NULLS LAST, ranking_hotel, s.nome_servico;
